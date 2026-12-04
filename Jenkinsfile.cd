@@ -72,7 +72,22 @@ pipeline {
                         curl -f http://localhost:3000/
 
                         echo "===== BACKEND CHECK ====="
-                        curl -f http://localhost:5000/
+
+for i in $(seq 1 12); do
+    if curl -fsS http://localhost:5000/; then
+        echo "Backend is responding successfully."
+        break
+    fi
+
+    if [ "$i" -eq 12 ]; then
+        echo "Backend failed to respond after 60 seconds."
+        docker compose logs backend
+        exit 1
+    fi
+
+    echo "Waiting for backend... attempt $i/12"
+    sleep 5
+done
 
                         echo "===== DEPLOYMENT VERIFIED ====="
                     '''
