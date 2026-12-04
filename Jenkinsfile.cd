@@ -1,0 +1,70 @@
+pipeline {
+    agent {
+        label 'rootless-user-agent'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                echo 'Checking out Smart Scholarship project'
+                checkout scm
+            }
+        }
+
+        stage('Check Docker') {
+            steps {
+                sh '''
+                    echo "===== DOCKER VERSION ====="
+                    docker --version
+
+                    echo "===== DOCKER COMPOSE VERSION ====="
+                    docker compose version
+
+                    echo "===== DOCKER CONTEXT ====="
+                    docker context show
+                '''
+            }
+        }
+
+        stage('Build Docker Images') {
+            steps {
+                sh 'docker compose build'
+            }
+        }
+
+        stage('Deploy Application') {
+            steps {
+                sh 'docker compose up -d'
+            }
+        }
+
+        stage('Verify Containers') {
+            steps {
+                sh '''
+                    echo "===== RUNNING CONTAINERS ====="
+                    docker compose ps
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Smart Scholarship CD Pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Deployment failed. Check Console Output.'
+        }
+
+        always {
+            echo 'CD Pipeline execution finished.'
+        }
+    }
+}
