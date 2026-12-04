@@ -1,4 +1,3 @@
-```groovy
 pipeline {
     agent {
         label 'rootless-user-agent'
@@ -10,7 +9,6 @@ pipeline {
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 echo 'Checking out Smart Scholarship project'
@@ -21,13 +19,8 @@ pipeline {
         stage('Check Docker') {
             steps {
                 sh '''
-                    echo "===== DOCKER VERSION ====="
                     docker --version
-
-                    echo "===== DOCKER COMPOSE VERSION ====="
                     docker compose version
-
-                    echo "===== DOCKER CONTEXT ====="
                     docker context show
                 '''
             }
@@ -43,7 +36,6 @@ pipeline {
                 ]) {
                     sh '''
                         set -e
-
                         trap 'rm -f backend/.env' EXIT
 
                         echo "===== PREPARING ENVIRONMENT ====="
@@ -55,7 +47,7 @@ pipeline {
                         echo "===== BUILDING AND DEPLOYING ====="
                         docker compose up -d --build
 
-                        echo "===== RUNNING CONTAINERS ====="
+                        echo "===== CONTAINER STATUS ====="
                         docker compose ps
 
                         echo "===== FRONTEND CHECK ====="
@@ -70,8 +62,7 @@ pipeline {
                         fi
 
                         echo "Backend responded with HTTP status: $BACKEND_STATUS"
-
-                        echo "===== DEPLOYMENT VERIFICATION COMPLETED ====="
+                        echo "===== DEPLOYMENT VERIFIED ====="
                     '''
                 }
             }
@@ -82,14 +73,11 @@ pipeline {
         success {
             echo 'Smart Scholarship CD Pipeline completed successfully!'
         }
-
         failure {
             echo 'Deployment failed. Check Console Output.'
         }
-
         always {
             echo 'CD Pipeline execution finished.'
         }
     }
 }
-```
