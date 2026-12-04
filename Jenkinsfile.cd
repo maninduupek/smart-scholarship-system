@@ -1,3 +1,4 @@
+```groovy
 pipeline {
     agent {
         label 'rootless-user-agent'
@@ -32,24 +33,47 @@ pipeline {
             }
         }
 
-        stage('Build Docker Images') {
+        stage('Deploy and Verify Application') {
             steps {
-                sh 'docker compose build'
-            }
-        }
+                withCredentials([
+                    file(
+                        credentialsId: 'backend-env-file',
+                        variable: 'BACKEND_ENV_FILE'
+                    )
+                ]) {
+                    sh '''
+                        set -e
 
-        stage('Deploy Application') {
-            steps {
-                sh 'docker compose up -d'
-            }
-        }
+                        trap 'rm -f backend/.env' EXIT
 
-        stage('Verify Containers') {
-            steps {
-                sh '''
-                    echo "===== RUNNING CONTAINERS ====="
-                    docker compose ps
-                '''
+                        echo "===== PREPARING ENVIRONMENT ====="
+                        install -m 600 "$BACKEND_ENV_FILE" backend/.env
+
+                        echo "===== VALIDATING DOCKER COMPOSE ====="
+                        docker compose config -q
+
+                        echo "===== BUILDING AND DEPLOYING ====="
+                        docker compose up -d --build
+
+                        echo "===== RUNNING CONTAINERS ====="
+                        docker compose ps
+
+                        echo "===== FRONTEND CHECK ====="
+                        curl -f http://localhost:3000/
+
+                        echo "===== BACKEND CHECK ====="
+                        BACKEND_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:5000/)
+
+                        if [ "$BACKEND_STATUS" = "000" ]; then
+                            echo "Backend is not responding."
+                            exit 1
+                        fi
+
+                        echo "Backend responded with HTTP status: $BACKEND_STATUS"
+
+                        echo "===== DEPLOYMENT VERIFICATION COMPLETED ====="
+                    '''
+                }
             }
         }
     }
@@ -68,3 +92,4 @@ pipeline {
         }
     }
 }
+```
