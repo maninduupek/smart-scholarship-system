@@ -26,17 +26,22 @@ pipeline {
             }
         }
 
-        stage('Deploy and Verify Application') {
+        stage('Build, Push and Deploy') {
             steps {
                 withCredentials([
                     file(
                         credentialsId: 'backend-env-file',
                         variable: 'BACKEND_ENV_FILE'
+                    ),
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKERHUB_USERNAME',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
                     sh '''
                         set -e
-                        trap 'rm -f backend/.env' EXIT
+                        trap 'rm -f backend/.env; docker logout >/dev/null 2>&1 || true' EXIT
 
                         echo "===== PREPARING ENVIRONMENT ====="
                         install -m 600 "$BACKEND_ENV_FILE" backend/.env
@@ -44,8 +49,21 @@ pipeline {
                         echo "===== VALIDATING DOCKER COMPOSE ====="
                         docker compose config -q
 
-                        echo "===== BUILDING AND DEPLOYING ====="
-                        docker compose up -d --build
+                        echo "===== BUILDING DOCKER IMAGES ====="
+                        docker compose build backend frontend
+
+                        echo "===== LOGGING IN TO DOCKER HUB ====="
+                        set +x
+                        printf '%s' "$DOCKERHUB_TOKEN" | docker login \
+                            --username "$DOCKERHUB_USERNAME" \
+                            --password-stdin
+                        set -x
+
+                        echo "===== PUSHING IMAGES TO DOCKER HUB ====="
+                        docker compose push backend frontend
+
+                        echo "===== DEPLOYING APPLICATION ====="
+                        docker compose up -d --no-build
 
                         echo "===== CONTAINER STATUS ====="
                         docker compose ps
@@ -54,14 +72,8 @@ pipeline {
                         curl -f http://localhost:3000/
 
                         echo "===== BACKEND CHECK ====="
-                        BACKEND_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:5000/)
+                        curl -f http://localhost:5000/
 
-                        if [ "$BACKEND_STATUS" = "000" ]; then
-                            echo "Backend is not responding."
-                            exit 1
-                        fi
-
-                        echo "Backend responded with HTTP status: $BACKEND_STATUS"
                         echo "===== DEPLOYMENT VERIFIED ====="
                     '''
                 }
