@@ -22,11 +22,12 @@ pipeline {
                     docker --version
                     docker compose version
                     docker context show
+                    ssh -V
                 '''
             }
         }
 
-        stage('Build, Push and Deploy') {
+        stage('Build and Push Docker Images') {
             steps {
                 withCredentials([
                     file(
@@ -61,35 +62,55 @@ pipeline {
 
                         echo "===== PUSHING IMAGES TO DOCKER HUB ====="
                         docker compose push backend frontend
+                    '''
+                }
+            }
+        }
 
-                        echo "===== DEPLOYING APPLICATION ====="
-                        docker compose up -d --no-build
+        stage('Deploy to Azure VM') {
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: 'azure-vm-ssh',
+                        variable: 'AZURE_SSH_KEY'
+                    )
+                ]) {
+                    sh '''
+                        set -e
 
-                        echo "===== CONTAINER STATUS ====="
-                        docker compose ps
+                        echo "===== DEPLOYING TO AZURE ====="
 
-                        echo "===== FRONTEND CHECK ====="
-                        curl -f http://localhost:3000/
+                        ssh -i "$AZURE_SSH_KEY" \
+                            -o BatchMode=yes \
+                            -o StrictHostKeyChecking=accept-new \
+                            azureuser@20.6.129.130 '
+                                set -e
+                                cd /home/azureuser/smart-scholarship-deployment
 
-                        echo "===== BACKEND CHECK ====="
+                                echo "===== PULLING LATEST IMAGES ====="
+                                docker compose pull backend frontend
 
-for i in $(seq 1 12); do
-    if curl -fsS http://localhost:5000/; then
-        echo "Backend is responding successfully."
-        break
-    fi
+                                echo "===== RESTARTING APPLICATION ====="
+                                docker compose up -d --no-build
 
-    if [ "$i" -eq 12 ]; then
-        echo "Backend failed to respond after 60 seconds."
-        docker compose logs backend
-        exit 1
-    fi
+                                echo "===== CONTAINER STATUS ====="
+                                docker compose ps
 
-    echo "Waiting for backend... attempt $i/12"
-    sleep 5
-done
+                                echo "===== FRONTEND HEALTH CHECK ====="
+                                curl -f http://localhost/
 
-                        echo "===== DEPLOYMENT VERIFIED ====="
+                                echo "===== BACKEND HEALTH CHECK ====="
+                                docker compose exec -T backend node -e "
+                                    fetch(\"http://127.0.0.1:5000/\")
+                                        .then(r => {
+                                            if (!r.ok) process.exit(1);
+                                            console.log(\"Backend responding successfully\");
+                                        })
+                                        .catch(() => process.exit(1));
+                                "
+
+                                echo "===== AZURE DEPLOYMENT VERIFIED ====="
+                            '
                     '''
                 }
             }
@@ -98,10 +119,10 @@ done
 
     post {
         success {
-            echo 'Smart Scholarship CD Pipeline completed successfully!'
+            echo 'Smart Scholarship Azure CD Pipeline completed successfully!'
         }
         failure {
-            echo 'Deployment failed. Check Console Output.'
+            echo 'Azure deployment failed. Check Console Output.'
         }
         always {
             echo 'CD Pipeline execution finished.'
