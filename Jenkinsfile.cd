@@ -99,17 +99,16 @@ pipeline {
                                 echo "===== FRONTEND HEALTH CHECK ====="
                                 curl -f http://localhost/
 
-                                echo "===== BACKEND HEALTH CHECK ====="
-                                docker compose exec -T backend node -e "
-    fetch('http://127.0.0.1:5000/')
-        .then(r => {
-            if (r.status >= 500) process.exit(1);
-            console.log('Backend HTTP status:', r.status);
-        })
-        .catch(() => process.exit(1));
-"
-
-                                echo "===== AZURE DEPLOYMENT VERIFIED ====="
+                               echo "===== BACKEND HEALTH CHECK ====="
+docker compose exec -T backend node <<NODE
+fetch("http://127.0.0.1:5000/")
+    .then(r => {
+        if (r.status >= 500) process.exit(1);
+        console.log("Backend HTTP status:", r.status);
+    })
+    .catch(() => process.exit(1));
+NODE
+                            echo "===== AZURE DEPLOYMENT VERIFIED ====="
                             '
                     '''
                 }
