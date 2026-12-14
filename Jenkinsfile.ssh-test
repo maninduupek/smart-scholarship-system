@@ -1,0 +1,26 @@
+pipeline {
+    agent {
+        label 'rootless-user-agent'
+    }
+
+    stages {
+        stage('Test Azure SSH') {
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: 'azure-vm-ssh',
+                        variable: 'AZURE_SSH_KEY'
+                    )
+                ]) {
+                    sh '''
+                        ssh -i "$AZURE_SSH_KEY" \
+                            -o BatchMode=yes \
+                            -o StrictHostKeyChecking=accept-new \
+                            azureuser@20.6.129.130 \
+                            "echo AZURE_SSH_CONNECTION_SUCCESS"
+                    '''
+                }
+            }
+        }
+    }
+}
